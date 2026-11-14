@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Бали — путеводитель</title>
+  <meta name="description" content="Первая поездка на Бали: документы, деньги, аэропорт, районы, маршрут и карта с метками.">
+  <meta name="theme-color" content="#f6f1e7">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f6f1e7' width='32' height='32'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%230f5c56'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,520;0,7..72,640;1,7..72,480&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/styles.css?v=2">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="mark" href="#start">Остров</a>
+      <nav class="nav" aria-label="Разделы">
+        <a href="#podgotovka">Подготовка</a>
+        <a href="#karta">Карта</a>
+        <a href="#rayony">Районы</a>
+        <a href="#marshrut">Маршрут</a>
+        <a href="#na-meste">На месте</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="start">
+    <section class="hero wrap" id="hero" aria-live="polite"></section>
+    <section class="wrap block" id="podgotovka"></section>
+    <section class="wrap block" id="karta">
+      <div id="karta-head"></div>
+      <div class="filters" id="filters"></div>
+      <p class="day-banner" id="day-banner" hidden></p>
+      <div class="map-layout">
+        <div class="map-wrap">
+          <div id="map" role="region" aria-label="Карта Бали"></div>
+        </div>
+        <div class="place-list" id="place-list"></div>
+      </div>
+    </section>
+    <section class="wrap block" id="rayony"></section>
+    <section class="wrap block" id="marshrut"></section>
+    <section class="wrap block" id="na-meste"></section>
+  </main>
+  <footer class="footer" id="footer"></footer>
+
+  <noscript>
+    <p class="wrap">Для карты и текстов нужен JavaScript.</p>
+  </noscript>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/app.js?v=2"></script>
+</body>
+</html>
