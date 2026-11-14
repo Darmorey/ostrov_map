@@ -50,18 +50,48 @@ function visiblePlaces() {
 function renderHero() {
   const root = document.getElementById("hero");
   clear(root);
-  root.append(
-    h("p", "kicker", guide.trip.kicker),
-    h("h1", null, guide.trip.title),
-    h("p", "lede", guide.trip.lede)
-  );
+  root.append(h("h1", null, guide.trip.title));
   const facts = h("div", "facts");
+  (guide.trip.flights || []).forEach((flight) => facts.append(renderFlight(flight)));
   guide.trip.facts.forEach((fact) => {
     const card = h("article", "fact");
     card.append(h("b", null, fact.value), h("span", null, fact.label));
     facts.append(card);
   });
   root.append(facts);
+}
+
+function renderStop(stop) {
+  const row = h("div", "stop");
+  const when = h("div", "stop-when");
+  when.append(h("time", null, stop.time), h("span", null, stop.date));
+  const where = h("div", "stop-where");
+  where.append(h("strong", null, stop.city), h("span", null, stop.place));
+  row.append(when, where);
+  return row;
+}
+
+function renderFlight(flight) {
+  const card = h("article", "flight");
+  card.append(h("p", "flight-dir", flight.direction), h("h2", "flight-airline", flight.airline));
+  flight.legs.forEach((leg) => {
+    const block = h("div", "leg");
+    const meta = h("p", "leg-meta");
+    const parts = String(leg.meta).split(/, (?=рейс )/);
+    meta.append(document.createTextNode(parts[0]));
+    if (parts[1]) {
+      meta.append(document.createElement("br"));
+      meta.append(document.createTextNode(parts[1]));
+    }
+    block.append(meta);
+    const route = h("div", "leg-route");
+    route.append(renderStop(leg.from), renderStop(leg.to));
+    block.append(route);
+    if (leg.baggage) block.append(h("p", "baggage", leg.baggage));
+    card.append(block);
+    if (leg.after) card.append(h("p", "layover", leg.after));
+  });
+  return card;
 }
 
 function renderPrep() {
@@ -376,7 +406,76 @@ function render() {
   window.addEventListener("resize", () => map.invalidateSize());
 }
 
-fetch("data/guide.json")
+function formatFx(code, value) {
+  const digits = code === "IDR" && Math.abs(value) >= 1 ? 0 : 2;
+  return new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  }).format(value);
+}
+
+function readAmount(input) {
+  const value = Number(String(input.value).replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(value) ? value : 0;
+}
+
+function setupConverter() {
+  const left = document.getElementById("fx-left");
+  const right = document.getElementById("fx-right");
+  const leftCode = document.getElementById("fx-left-code");
+  const rightCode = document.getElementById("fx-right-code");
+  const note = document.getElementById("fx-note");
+  let rates = null;
+  let writing = false;
+
+  function convert(amount, from, to) {
+    return amount * rates[from] / rates[to];
+  }
+
+  function paint(source) {
+    if (!rates || writing) return;
+    writing = true;
+    const from = leftCode.value;
+    const to = rightCode.value;
+    if (source === "right") {
+      left.value = formatFx(from, convert(readAmount(right), to, from));
+    } else {
+      right.value = formatFx(to, convert(readAmount(left), from, to));
+    }
+    writing = false;
+  }
+
+  left.addEventListener("input", () => paint("left"));
+  right.addEventListener("input", () => paint("right"));
+  leftCode.addEventListener("change", () => paint("left"));
+  rightCode.addEventListener("change", () => paint("left"));
+
+  fetch("https://www.cbr-xml-daily.ru/daily_json.js")
+    .then((response) => {
+      if (!response.ok) throw new Error("rate");
+      return response.json();
+    })
+    .then((data) => {
+      const unit = (code) => data.Valute[code].Value / data.Valute[code].Nominal;
+      rates = { RUB: 1, USD: unit("USD"), IDR: unit("IDR") };
+      const date = new Date(data.Date);
+      const label = date.toLocaleDateString("ru-RU");
+      note.replaceChildren(document.createTextNode(`Курс ЦБ на ${label}. `));
+      const link = h("a", null, "Сверить на РБК");
+      link.href = "https://cash.rbc.ru/converter.html";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      note.append(link);
+      paint("left");
+    })
+    .catch(() => {
+      note.textContent = "Курс не загрузился. Обновите страницу.";
+    });
+}
+
+setupConverter();
+
+fetch("data/guide.json?v=11")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();

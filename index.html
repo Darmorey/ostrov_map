@@ -5,25 +5,55 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Бали — путеводитель</title>
   <meta name="description" content="Первая поездка на Бали: документы, деньги, аэропорт, районы, маршрут и карта с метками.">
-  <meta name="theme-color" content="#f6f1e7">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f6f1e7' width='32' height='32'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%230f5c56'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#fffcf5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23fffcf5' width='32' height='32'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%233c3b36'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,520;0,7..72,640;1,7..72,480&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/styles.css?v=2">
+  <link rel="stylesheet" href="css/styles.css?v=17">
 </head>
 <body>
   <header class="top">
     <div class="wrap top-inner">
-      <a class="mark" href="#start">Остров</a>
+      <div class="brand">
+        <a class="mark" href="#start">Остров<br>Бали</a>
+        <p class="brand-kicker">Путеводитель к первой поездке</p>
+      </div>
+      <hr class="top-rule">
+      <a class="pill" href="#karta">Карта</a>
       <nav class="nav" aria-label="Разделы">
         <a href="#podgotovka">Подготовка</a>
-        <a href="#karta">Карта</a>
         <a href="#rayony">Районы</a>
         <a href="#marshrut">Маршрут</a>
         <a href="#na-meste">На месте</a>
       </nav>
+      <div class="fx-block">
+        <p class="fx-note" id="fx-note">Курс ЦБ…</p>
+        <form class="fx" id="fx" aria-label="Конвертер валют">
+        <div class="fx-line">
+          <label class="fx-pill">
+            <span class="visually-hidden">Сумма</span>
+            <input id="fx-left" inputmode="decimal" value="100" autocomplete="off">
+            <select id="fx-left-code" aria-label="Валюта суммы">
+              <option value="RUB">RUB</option>
+              <option value="USD">USD</option>
+              <option value="IDR">IDR</option>
+            </select>
+          </label>
+          <span class="fx-eq" aria-hidden="true">=</span>
+          <label class="fx-pill">
+            <span class="visually-hidden">Результат</span>
+            <input id="fx-right" inputmode="decimal" value="" autocomplete="off">
+            <select id="fx-right-code" aria-label="Валюта результата">
+              <option value="IDR">IDR</option>
+              <option value="USD">USD</option>
+              <option value="RUB">RUB</option>
+            </select>
+          </label>
+        </div>
+        </form>
+      </div>
     </div>
   </header>
 
@@ -51,6 +81,6 @@
     <p class="wrap">Для карты и текстов нужен JavaScript.</p>
   </noscript>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="js/app.js?v=2"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>
