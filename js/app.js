@@ -53,12 +53,20 @@ function renderHero() {
   root.append(h("h1", null, guide.trip.title));
   const facts = h("div", "facts");
   (guide.trip.flights || []).forEach((flight) => facts.append(renderFlight(flight)));
-  guide.trip.facts.forEach((fact) => {
+  (guide.trip.facts || []).forEach((fact) => {
     const card = h("article", "fact");
-    card.append(h("b", null, fact.value), h("span", null, fact.label));
+    card.append(h("b", null, fact.value), renderFactLabel(fact.label));
     facts.append(card);
   });
   root.append(facts);
+}
+
+function renderFactLabel(label) {
+  if (!Array.isArray(label)) return h("span", null, label);
+  const list = document.createElement("ul");
+  list.className = "fact-list";
+  label.forEach((item) => list.append(h("li", null, item)));
+  return list;
 }
 
 function renderStop(stop) {
@@ -94,35 +102,85 @@ function renderFlight(flight) {
   return card;
 }
 
+function renderPrepList(items) {
+  const list = document.createElement("ul");
+  items.forEach((item) => list.append(h("li", null, item)));
+  return list;
+}
+
+function renderExternalLink(href, label) {
+  const anchor = h("a", null, label);
+  anchor.href = href;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  return anchor;
+}
+
+function renderPrepDetails(section) {
+  const details = document.createElement("details");
+  details.append(h("summary", null, section.title), renderPrepList(section.items));
+  if (section.links) {
+    const links = h("p", null, "");
+    section.links.forEach((link, linkIndex) => {
+      if (linkIndex > 0) links.append(document.createTextNode(" · "));
+      links.append(renderExternalLink(link.href, link.label));
+    });
+    details.append(links);
+  }
+  return details;
+}
+
+function renderGuideLine(line) {
+  const row = h("p", "guide-line");
+  if (line.lead) {
+    row.append(h("b", null, line.lead));
+    row.append(document.createTextNode(": "));
+  }
+  if (line.text) row.append(document.createTextNode(line.text));
+  if (line.link) row.append(renderExternalLink(line.link.href, line.link.label));
+  if (line.after) row.append(document.createTextNode(line.after));
+  return row;
+}
+
+function renderGuideBlock(block) {
+  const node = h("div", "guide-block");
+  if (block.title) node.append(h("h4", null, block.title));
+  (block.lines || []).forEach((line) => node.append(renderGuideLine(line)));
+  if (block.stepsTitle) node.append(h("h4", null, block.stepsTitle));
+  if (block.steps && block.steps.length) {
+    const list = document.createElement("ol");
+    list.className = "guide-steps";
+    block.steps.forEach((step) => {
+      const item = document.createElement("li");
+      item.append(renderGuideLine(step));
+      list.append(item);
+    });
+    node.append(list);
+  }
+  if (block.note) node.append(h("p", "guide-note", block.note));
+  return node;
+}
+
+function renderPrepCard(section) {
+  const card = h("article", "prep-card");
+  card.append(h("h3", "prep-card-title", section.title), renderPrepList(section.items));
+  section.guides.forEach((entry) => {
+    const details = document.createElement("details");
+    details.className = "prep-guide";
+    details.append(h("summary", null, entry.title));
+    (entry.blocks || []).forEach((block) => details.append(renderGuideBlock(block)));
+    card.append(details);
+  });
+  return card;
+}
+
 function renderPrep() {
   const root = document.getElementById("podgotovka");
   clear(root);
-  root.append(
-    h("p", "kicker", "До вылета и в первую ночь"),
-    h("h2", "section-title", "Подготовка"),
-    h("p", "section-note", guide.prepNote)
-  );
+  root.append(h("h2", "section-title", "Подготовка"));
   const grid = h("div", "prep-grid");
-  guide.prep.forEach((section, index) => {
-    const details = document.createElement("details");
-    if (index === 0) details.open = true;
-    details.append(h("summary", null, section.title));
-    const list = document.createElement("ul");
-    section.items.forEach((item) => list.append(h("li", null, item)));
-    details.append(list);
-    if (section.links) {
-      const links = h("p", null, "");
-      section.links.forEach((link, linkIndex) => {
-        if (linkIndex > 0) links.append(document.createTextNode(" · "));
-        const anchor = h("a", null, link.label);
-        anchor.href = link.href;
-        anchor.target = "_blank";
-        anchor.rel = "noopener noreferrer";
-        links.append(anchor);
-      });
-      details.append(links);
-    }
-    grid.append(details);
+  guide.prep.forEach((section) => {
+    grid.append(section.guides ? renderPrepCard(section) : renderPrepDetails(section));
   });
   root.append(grid);
 }
@@ -475,7 +533,7 @@ function setupConverter() {
 
 setupConverter();
 
-fetch("data/guide.json?v=11")
+fetch("data/guide.json?v=17")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();
