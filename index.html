@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/styles.css?v=23">
+  <link rel="stylesheet" href="css/styles.css?v=33">
 </head>
 <body>
   <header class="top">
@@ -36,19 +36,26 @@
             <span class="visually-hidden">Сумма</span>
             <input id="fx-left" inputmode="decimal" value="100" autocomplete="off">
             <select id="fx-left-code" aria-label="Валюта суммы">
-              <option value="RUB">RUB</option>
+              <option value="IDR" selected>IDR</option>
               <option value="USD">USD</option>
-              <option value="IDR">IDR</option>
+              <option value="RUB">RUB</option>
             </select>
           </label>
-          <span class="fx-eq" aria-hidden="true">=</span>
+          <button class="fx-swap" id="fx-swap" type="button" aria-label="Поменять валюты местами">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3 4 7l4 4"/>
+              <path d="M4 7h16"/>
+              <path d="m16 21 4-4-4-4"/>
+              <path d="M20 17H4"/>
+            </svg>
+          </button>
           <label class="fx-pill">
             <span class="visually-hidden">Результат</span>
             <input id="fx-right" inputmode="decimal" value="" autocomplete="off">
             <select id="fx-right-code" aria-label="Валюта результата">
-              <option value="IDR">IDR</option>
+              <option value="RUB" selected>RUB</option>
               <option value="USD">USD</option>
-              <option value="RUB">RUB</option>
+              <option value="IDR">IDR</option>
             </select>
           </label>
         </div>
@@ -63,12 +70,14 @@
     <section class="wrap block" id="karta">
       <div id="karta-head"></div>
       <div class="filters" id="filters"></div>
+      <div class="place-add" id="place-add"></div>
+      <div class="place-tools" id="place-tools"></div>
+      <div class="place-strip" id="place-strip"></div>
       <p class="day-banner" id="day-banner" hidden></p>
       <div class="map-layout">
         <div class="map-wrap">
           <div id="map" role="region" aria-label="Карта Бали"></div>
         </div>
-        <div class="place-list" id="place-list"></div>
       </div>
     </section>
     <section class="wrap block" id="rayony"></section>
@@ -81,6 +90,6 @@
     <p class="wrap">Для карты и текстов нужен JavaScript.</p>
   </noscript>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="js/app.js?v=23"></script>
+  <script src="js/app.js?v=33"></script>
 </body>
 </html>

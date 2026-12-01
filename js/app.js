@@ -1,17 +1,21 @@
 const CATEGORIES = [
   ["all", "Все"],
-  ["see", "Смотреть"],
+  ["see", "Виды"],
   ["eat", "Еда"],
   ["stay", "Жильё"],
-  ["do", "Заняться"],
-  ["practical", "Практика"]
+  ["beach", "Пляжи"],
+  ["surf", "Серфинг"],
+  ["yoga", "Йога"],
+  ["practical", "Другое"]
 ];
 
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES);
 
 const state = { district: "all", category: "all", day: null, activeId: null };
+const STORAGE_KEY = "ostrov-places";
 let guide = null;
 let map = null;
+let customPlaces = [];
 const markers = new Map();
 
 function h(tag, className, text) {
@@ -35,8 +39,30 @@ function googleUrl(place) {
   return `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`;
 }
 
+function loadCustom() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    customPlaces = Array.isArray(saved) ? saved.filter((place) => place && place.id && place.name) : [];
+  } catch {
+    customPlaces = [];
+  }
+}
+
+function saveCustom() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(customPlaces));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function allPlaces() {
+  return guide.places.concat(customPlaces);
+}
+
 function visiblePlaces() {
-  return guide.places.filter((place) => {
+  return allPlaces().filter((place) => {
     if (state.day != null) {
       const day = guide.route.find((item) => item.day === state.day);
       return day && day.placeIds.includes(place.id);
@@ -118,7 +144,9 @@ function renderExternalLink(href, label) {
 
 function renderPrepDetails(section) {
   const details = document.createElement("details");
-  details.append(h("summary", null, section.title), renderPrepList(section.items));
+  details.append(h("summary", null, section.title));
+  if (section.items) details.append(renderPrepList(section.items));
+  (section.blocks || []).forEach((block) => details.append(renderGuideBlock(block)));
   if (section.links) {
     const links = h("p", null, "");
     section.links.forEach((link, linkIndex) => {
@@ -191,7 +219,7 @@ function renderMapHead() {
   root.append(
     h("p", "kicker", "Метки открываются в Google Maps"),
     h("h2", "section-title", "Карта"),
-    h("p", "section-note", "Точки — районы и известные места, не забронированное жильё. Нажмите строку или день маршрута: карта оставит только эти метки.")
+    h("p", "section-note", "Нажмите карточку — точка откроется на карте. День маршрута оставляет только места этого дня.")
   );
 }
 
@@ -265,45 +293,320 @@ function popupNode(place) {
 
 function setupMap() {
   map = L.map("map", { scrollWheelZoom: true }).setView([-8.55, 115.2], 10);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  const scheme = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  }).addTo(map);
-  guide.places.forEach((place) => {
-    const icon = L.divIcon({
-      className: `pin ${place.category}`,
-      iconSize: [16, 16],
-      iconAnchor: [8, 8],
-      popupAnchor: [0, -10]
-    });
-    const marker = L.marker([place.lat, place.lng], { icon, title: place.name });
-    marker.bindPopup(popupNode(place));
-    marker.on("click", () => {
-      state.activeId = place.id;
-      paintList();
-    });
-    markers.set(place.id, marker);
   });
+  const relief = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    attribution: 'Рельеф: Esri, USGS, NOAA'
+  });
+  const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    attribution: 'Спутник: Esri, Maxar, Earthstar Geographics'
+  });
+  scheme.addTo(map);
+  L.control.layers(
+    { "Схема": scheme, "Рельеф": relief, "Спутник": satellite },
+    null,
+    { collapsed: true }
+  ).addTo(map);
+  allPlaces().forEach(addMarker);
 }
 
-function paintList() {
-  const list = document.getElementById("place-list");
-  clear(list);
+function addMarker(place) {
+  const icon = L.divIcon({
+    className: `pin ${place.category}`,
+    iconSize: [16, 16],
+    iconAnchor: [8, 8],
+    popupAnchor: [0, -10]
+  });
+  const marker = L.marker([place.lat, place.lng], { icon, title: place.name });
+  marker.bindPopup(popupNode(place));
+  marker.on("click", () => {
+    state.activeId = place.id;
+    sync({ fit: false });
+  });
+  markers.set(place.id, marker);
+  return marker;
+}
+
+function rebuildMarkers() {
+  markers.forEach((marker) => marker.remove());
+  markers.clear();
+  allPlaces().forEach(addMarker);
+}
+
+function placeMedia(place) {
+  const frame = h("div", `place-card-media ${place.category}`);
+  if (!place.image) return frame;
+  const image = document.createElement("img");
+  image.alt = "";
+  image.src = place.image;
+  image.addEventListener("error", () => image.remove());
+  frame.append(image);
+  return frame;
+}
+
+function paintCards() {
+  const strip = document.getElementById("place-strip");
+  clear(strip);
   const places = visiblePlaces();
   if (!places.length) {
-    list.append(h("p", "empty", "В этом сочетании фильтров меток нет."));
+    strip.append(h("p", "empty", "В этом сочетании фильтров мест нет."));
     return;
   }
   places.forEach((place) => {
-    const button = h("button", `place${place.id === state.activeId ? " is-on" : ""}`);
-    button.type = "button";
-    const dot = h("span", `dot ${place.category}`);
-    const text = h("span", null, "");
-    text.append(h("strong", null, place.name), h("small", null, `${areaName(place.district)} · ${CATEGORY_LABEL[place.category]}`));
-    button.append(dot, text);
-    button.addEventListener("click", () => openPlace(place.id));
-    list.append(button);
+    const card = h("article", `place-card${place.id === state.activeId ? " is-on" : ""}`);
+    card.dataset.place = place.id;
+    const hit = h("button", "place-card-hit");
+    hit.type = "button";
+    const where = `${areaName(place.district)} · ${CATEGORY_LABEL[place.category] || place.category}`;
+    hit.append(placeMedia(place), h("strong", null, place.name), h("span", "place-card-where", where), h("p", null, place.note));
+    hit.addEventListener("click", () => openPlace(place.id));
+    card.append(hit);
+    const links = h("div", "place-card-links");
+    const link = h("a", "place-card-link", "Маршрут в Google Maps");
+    link.href = googleUrl(place);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    links.append(link);
+    if (place.local) {
+      const remove = h("button", "place-card-remove", "Удалить");
+      remove.type = "button";
+      remove.addEventListener("click", () => removeCustom(place.id));
+      links.append(remove);
+    }
+    card.append(links);
+    strip.append(card);
   });
+}
+
+function parsePoint(text) {
+  const source = String(text || "").trim();
+  const patterns = [
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /(?:q|query|destination|ll)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/
+  ];
+  for (const pattern of patterns) {
+    const match = source.match(pattern);
+    if (!match) continue;
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+  }
+  return null;
+}
+
+function knownDistrict(id) {
+  return id === "dps" || guide.districts.some((item) => item.id === id);
+}
+
+function knownCategory(id) {
+  return CATEGORIES.some(([value]) => value === id && value !== "all");
+}
+
+function normalizePlace(raw, fallbackId) {
+  const point = Number.isFinite(Number(raw.lat)) && Number.isFinite(Number(raw.lng))
+    ? { lat: Number(raw.lat), lng: Number(raw.lng) }
+    : parsePoint(raw.maps || raw.link || "");
+  const name = String(raw.name || "").trim();
+  if (!name || !point) return null;
+  const id = String(raw.id || fallbackId);
+  if (guide.places.some((place) => place.id === id)) return null;
+  return {
+    id,
+    name,
+    district: knownDistrict(raw.district) ? raw.district : "ubud",
+    category: knownCategory(raw.category) ? raw.category : "see",
+    lat: point.lat,
+    lng: point.lng,
+    note: String(raw.note || "").trim(),
+    image: String(raw.image || "").trim(),
+    local: true
+  };
+}
+
+function setPlaceStatus(text) {
+  const status = document.getElementById("place-status");
+  if (status) status.textContent = text;
+}
+
+function removeCustom(id) {
+  customPlaces = customPlaces.filter((place) => place.id !== id);
+  saveCustom();
+  const marker = markers.get(id);
+  if (marker) {
+    marker.remove();
+    markers.delete(id);
+  }
+  if (state.activeId === id) state.activeId = null;
+  sync({ fit: false });
+}
+
+function rememberPlaces(incoming) {
+  let added = 0;
+  incoming.forEach((raw, index) => {
+    const place = normalizePlace(raw, `local-${Date.now()}-${index}`);
+    if (!place) return;
+    const existing = customPlaces.findIndex((item) => item.id === place.id);
+    if (existing >= 0) customPlaces[existing] = place;
+    else customPlaces.push(place);
+    added += 1;
+  });
+  saveCustom();
+  rebuildMarkers();
+  sync({ fit: false });
+  return added;
+}
+
+function downloadPlaces() {
+  if (!customPlaces.length) {
+    setPlaceStatus("Пока нечего сохранять: сначала добавьте место.");
+    return false;
+  }
+  const blob = new Blob([JSON.stringify({ places: customPlaces }, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "mesta.json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+  setPlaceStatus("Файл mesta.json скачан. Его можно отправить себе и загрузить на другом устройстве.");
+  return true;
+}
+
+function renderPlaceTools() {
+  const addSlot = document.getElementById("place-add");
+  const root = document.getElementById("place-tools");
+  clear(addSlot);
+  clear(root);
+  const add = h("button", "chip", "Добавить место");
+  add.type = "button";
+  addSlot.append(add);
+  const load = h("button", "chip", "Загрузить");
+  load.type = "button";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "application/json,.json";
+  file.hidden = true;
+  const form = document.createElement("form");
+  form.className = "place-form";
+  form.hidden = true;
+  form.append(
+    field("Название", "text", "place-name", false),
+    selectField("Район", "place-district", [...guide.districts.map((item) => [item.id, item.name]), ["dps", "Аэропорт"]]),
+    selectField("Раздел", "place-category", CATEGORIES.filter(([value]) => value !== "all")),
+    field("Что посмотреть", "textarea", "place-note-input", false, true),
+    field("Ссылка на картинку", "url", "place-image", false, true),
+    field("Ссылка Google Maps", "text", "place-maps", false, true)
+  );
+  const actions = h("div", "place-form-actions wide");
+  const save = h("button", "text-btn", "Сохранить");
+  save.type = "submit";
+  actions.append(save, load, file);
+  form.append(h("p", "place-note wide", "Карточка останется в этом браузере. «Сохранить» записывает её и скачивает файл. «Загрузить» открывает такой файл здесь."));
+  form.append(actions);
+  const status = h("p", "place-status", "");
+  status.id = "place-status";
+  root.append(form, status);
+
+  add.addEventListener("click", () => {
+    form.hidden = !form.hidden;
+    add.setAttribute("aria-pressed", String(!form.hidden));
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = document.getElementById("place-name").value.trim();
+    const maps = document.getElementById("place-maps").value.trim();
+    const note = document.getElementById("place-note-input").value.trim();
+    const image = document.getElementById("place-image").value.trim();
+    let addedName = "";
+    if (name || maps || note || image) {
+      if (!name) {
+        setPlaceStatus("Нужно название места.");
+        return;
+      }
+      const point = parsePoint(maps);
+      if (!point) {
+        setPlaceStatus("В ссылке нет координат. Откройте место в Google Maps и скопируйте адрес из строки браузера: в нём есть @ и два числа.");
+        return;
+      }
+      const place = normalizePlace({
+        name,
+        district: document.getElementById("place-district").value,
+        category: document.getElementById("place-category").value,
+        note,
+        image,
+        lat: point.lat,
+        lng: point.lng
+      }, `local-${Date.now()}`);
+      if (!place) {
+        setPlaceStatus("Нужно название места.");
+        return;
+      }
+      customPlaces.push(place);
+      if (!saveCustom()) {
+        setPlaceStatus(`«${place.name}» показано, но браузер не дал его сохранить.`);
+        addMarker(place);
+        openPlace(place.id);
+        return;
+      }
+      addMarker(place);
+      form.reset();
+      addedName = place.name;
+      openPlace(place.id);
+    }
+    if (!downloadPlaces()) return;
+    if (addedName) setPlaceStatus(`«${addedName}» добавлено. Файл mesta.json скачан.`);
+  });
+  load.addEventListener("click", () => file.click());
+  file.addEventListener("change", () => {
+    const chosen = file.files && file.files[0];
+    file.value = "";
+    if (!chosen) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result));
+        const list = Array.isArray(data) ? data : data.places;
+        if (!Array.isArray(list)) throw new Error("format");
+        const added = rememberPlaces(list);
+        setPlaceStatus(added ? `Загружено мест: ${added}.` : "В файле нет новых мест с координатами.");
+      } catch {
+        setPlaceStatus("Этот файл не получилось прочитать. Нужен JSON со списком places.");
+      }
+    };
+    reader.readAsText(chosen);
+  });
+}
+
+function field(label, type, id, required, wide) {
+  const wrap = document.createElement("label");
+  if (wide) wrap.className = "wide";
+  wrap.append(document.createTextNode(label));
+  const input = type === "textarea" ? document.createElement("textarea") : document.createElement("input");
+  if (type !== "textarea") input.type = type;
+  input.id = id;
+  input.required = Boolean(required);
+  wrap.append(input);
+  return wrap;
+}
+
+function selectField(label, id, options) {
+  const wrap = document.createElement("label");
+  wrap.append(document.createTextNode(label));
+  const select = document.createElement("select");
+  select.id = id;
+  options.forEach(([value, name]) => {
+    const option = h("option", null, name);
+    option.value = value;
+    select.append(option);
+  });
+  wrap.append(select);
+  return wrap;
 }
 
 function syncMarkers(fit) {
@@ -326,7 +629,7 @@ function sync(options) {
   const fit = !options || options.fit !== false;
   renderFilters();
   renderDayBanner();
-  paintList();
+  paintCards();
   syncMarkers(fit);
   document.querySelectorAll(".day").forEach((node) => {
     node.classList.toggle("is-on", Number(node.dataset.day) === state.day);
@@ -334,15 +637,25 @@ function sync(options) {
 }
 
 function openPlace(id) {
+  if (!visiblePlaces().some((place) => place.id === id)) {
+    state.day = null;
+    state.district = "all";
+    state.category = "all";
+  }
   state.activeId = id;
-  state.day = null;
-  state.district = "all";
-  state.category = "all";
   sync({ fit: false });
   const marker = markers.get(id);
-  map.setView(marker.getLatLng(), Math.max(map.getZoom(), 13));
+  if (!marker) return;
+  if (!map.hasLayer(marker)) marker.addTo(map);
+  map.setView(marker.getLatLng(), Math.max(map.getZoom(), 14));
   marker.openPopup();
-  document.getElementById("karta").scrollIntoView({ behavior: "smooth", block: "start" });
+  const card = document.querySelector(`.place-card[data-place="${CSS.escape(id)}"]`);
+  if (card) card.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  const mapEl = document.getElementById("map");
+  const rect = mapEl.getBoundingClientRect();
+  if (rect.bottom < 80 || rect.top > window.innerHeight - 80) {
+    mapEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 }
 
 function showDay(dayNumber) {
@@ -372,7 +685,7 @@ function renderDistricts() {
     district.stay.forEach((item) => stay.append(h("li", null, item)));
     body.append(stay, h("p", "watchout", district.watchout));
     const groups = h("div", "place-groups");
-    guide.places.filter((place) => place.district === district.id).forEach((place) => {
+    allPlaces().filter((place) => place.district === district.id).forEach((place) => {
       const button = h("button", "chip", place.name);
       button.type = "button";
       button.addEventListener("click", () => openPlace(place.id));
@@ -430,7 +743,7 @@ function renderFooter() {
   clear(root);
   const wrap = h("div", "wrap");
   wrap.append(
-    h("p", null, "Тексты и метки лежат в data/guide.json. Новое место — одна запись с координатами, и оно появляется в списке и на карте."),
+    h("p", null, "Готовые места лежат в data/guide.json. Свои места хранятся в этом браузере: их можно сохранить файлом и загрузить на другом устройстве."),
     h("p", null, "Сверено в ноябре 2026. Перед оплатой визы и сбора откройте официальную страницу ещё раз: суммы иногда меняют.")
   );
   const list = h("ul", "source-list");
@@ -448,9 +761,11 @@ function renderFooter() {
 }
 
 function render() {
+  loadCustom();
   renderHero();
   renderPrep();
   renderMapHead();
+  renderPlaceTools();
   renderDistricts();
   renderRoute();
   renderPractical();
@@ -482,6 +797,7 @@ function setupConverter() {
   const right = document.getElementById("fx-right");
   const leftCode = document.getElementById("fx-left-code");
   const rightCode = document.getElementById("fx-right-code");
+  const swap = document.getElementById("fx-swap");
   const note = document.getElementById("fx-note");
   let rates = null;
   let writing = false;
@@ -507,6 +823,15 @@ function setupConverter() {
   right.addEventListener("input", () => paint("right"));
   leftCode.addEventListener("change", () => paint("left"));
   rightCode.addEventListener("change", () => paint("left"));
+  swap.addEventListener("click", () => {
+    const code = leftCode.value;
+    const amount = left.value;
+    leftCode.value = rightCode.value;
+    left.value = right.value;
+    rightCode.value = code;
+    right.value = amount;
+    paint("left");
+  });
 
   fetch("https://www.cbr-xml-daily.ru/daily_json.js")
     .then((response) => {
@@ -533,7 +858,7 @@ function setupConverter() {
 
 setupConverter();
 
-fetch("data/guide.json?v=17")
+fetch("data/guide.json?v=21")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();
