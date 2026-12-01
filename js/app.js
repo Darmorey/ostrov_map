@@ -1,6 +1,7 @@
 const CATEGORIES = [
   ["all", "Все"],
   ["see", "Виды"],
+  ["sight", "Достопримечательности"],
   ["eat", "Еда"],
   ["stay", "Жильё"],
   ["beach", "Пляжи"],
@@ -283,6 +284,7 @@ function popupNode(place) {
     h("p", "popup-title", place.name),
     h("p", "popup-note", place.note)
   );
+  if (place.facts) wrap.append(placeFacts(place));
   const link = h("a", "map-link", "Маршрут в Google Maps");
   link.href = googleUrl(place);
   link.target = "_blank";
@@ -343,6 +345,7 @@ function placeMedia(place) {
   const image = document.createElement("img");
   image.alt = "";
   image.src = place.image;
+  if (place.imageFit === "contain") image.className = "contain";
   image.addEventListener("error", () => image.remove());
   frame.append(image);
   return frame;
@@ -362,7 +365,8 @@ function paintCards() {
     const hit = h("button", "place-card-hit");
     hit.type = "button";
     const where = `${areaName(place.district)} · ${CATEGORY_LABEL[place.category] || place.category}`;
-    hit.append(placeMedia(place), h("strong", null, place.name), h("span", "place-card-where", where), h("p", null, place.note));
+    const note = h("p", null, place.note);
+    hit.append(placeMedia(place), h("strong", null, place.name), h("span", "place-card-where", where), note);
     hit.addEventListener("click", () => openPlace(place.id));
     card.append(hit);
     const links = h("div", "place-card-links");
@@ -379,7 +383,65 @@ function paintCards() {
     }
     card.append(links);
     strip.append(card);
+    const clipped = note.scrollHeight > note.clientHeight + 1;
+    const detail = detailModel(place, clipped);
+    if (detail) card.insertBefore(renderPlaceMore(card, detail), links);
   });
+}
+
+function placeFacts(place) {
+  const list = h("ul", "place-facts");
+  place.facts.forEach((item) => list.append(h("li", null, item)));
+  return list;
+}
+
+function detailModel(place, includeNote) {
+  const blocks = [];
+  if (includeNote && place.note) blocks.push({ text: place.note });
+  if (place.facts && place.facts.length) blocks.push({ items: place.facts });
+  const source = place.more;
+  if (source) {
+    if (source.blocks) blocks.push(...source.blocks);
+    else if (source.title || (source.items && source.items.length)) blocks.push({ title: source.title, items: source.items });
+  }
+  const url = (source && source.url) || place.moreUrl || "";
+  if (!blocks.length && !url) return null;
+  return { blocks, url };
+}
+
+function appendMoreBlock(body, block) {
+  if (block.text) body.append(h("p", "place-more-text", block.text));
+  if (block.title) body.append(h("p", null, block.title));
+  if (block.items && block.items.length) {
+    const list = document.createElement("ul");
+    block.items.forEach((item) => list.append(h("li", null, item)));
+    body.append(list);
+  }
+}
+
+function renderPlaceMore(card, more) {
+  const wrap = h("div", "place-more-wrap");
+  const button = h("button", "place-more", "Подробнее");
+  button.type = "button";
+  button.setAttribute("aria-expanded", "false");
+  const body = h("div", "place-more-body");
+  body.hidden = true;
+  (more.blocks || [more]).forEach((block) => appendMoreBlock(body, block));
+  if (more.url) {
+    const link = h("a", null, "Статья на bali-gid");
+    link.href = more.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    body.append(link);
+  }
+  button.addEventListener("click", () => {
+    body.hidden = !body.hidden;
+    const open = !body.hidden;
+    button.setAttribute("aria-expanded", String(open));
+    card.classList.toggle("is-open", open);
+  });
+  wrap.append(button, body);
+  return wrap;
 }
 
 function parsePoint(text) {
@@ -782,9 +844,40 @@ function render() {
 function formatFx(code, value) {
   const digits = code === "IDR" && Math.abs(value) >= 1 ? 0 : 2;
   return new Intl.NumberFormat("ru-RU", {
+    useGrouping: true,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits
-  }).format(value);
+  }).format(value).replace(/[\u00a0\u202f\u2009]/g, " ");
+}
+
+function groupTyped(code, raw) {
+  const negative = /^\s*-/.test(raw);
+  const body = String(raw).replace(/\s/g, "").replace(/\./g, ",").replace("-", "");
+  const comma = body.indexOf(",");
+  const intDigits = (comma === -1 ? body : body.slice(0, comma)).replace(/\D/g, "");
+  const grouped = intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  let text = (negative ? "-" : "") + grouped;
+  if (comma !== -1 && code !== "IDR") text += "," + body.slice(comma + 1).replace(/\D/g, "").slice(0, 2);
+  return text;
+}
+
+function writeGrouped(input, code) {
+  const caret = input.selectionStart ?? input.value.length;
+  const digitsBefore = input.value.slice(0, caret).replace(/\D/g, "").length;
+  const next = groupTyped(code, input.value);
+  if (next === input.value) return;
+  input.value = next;
+  let seen = 0;
+  let pos = 0;
+  for (let i = 0; i < next.length; i++) {
+    if (/\d/.test(next[i])) seen += 1;
+    if (seen >= digitsBefore) {
+      pos = i + 1;
+      break;
+    }
+  }
+  if (!digitsBefore) pos = next.startsWith("-") ? 1 : 0;
+  input.setSelectionRange(pos, pos);
 }
 
 function readAmount(input) {
@@ -812,8 +905,10 @@ function setupConverter() {
     const from = leftCode.value;
     const to = rightCode.value;
     if (source === "right") {
+      writeGrouped(right, to);
       left.value = formatFx(from, convert(readAmount(right), to, from));
     } else {
+      writeGrouped(left, from);
       right.value = formatFx(to, convert(readAmount(left), from, to));
     }
     writing = false;
@@ -858,7 +953,7 @@ function setupConverter() {
 
 setupConverter();
 
-fetch("data/guide.json?v=21")
+fetch("data/guide.json?v=34")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();
