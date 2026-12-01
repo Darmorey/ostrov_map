@@ -12,7 +12,8 @@ const CATEGORIES = [
 
 const CATEGORY_LABEL = Object.fromEntries(CATEGORIES);
 
-const state = { district: "all", category: "all", day: null, activeId: null };
+const state = { district: "all", categories: new Set(), day: null, activeId: null };
+let categoryMenuOpen = false;
 const STORAGE_KEY = "ostrov-places";
 let guide = null;
 let map = null;
@@ -62,6 +63,15 @@ function allPlaces() {
   return guide.places.concat(customPlaces);
 }
 
+function placeCategories(place) {
+  const source = Array.isArray(place.categories) && place.categories.length ? place.categories : [place.category];
+  return source.filter((id) => id && id !== "all");
+}
+
+function categoryLine(place) {
+  return placeCategories(place).map((id) => CATEGORY_LABEL[id] || id).join(", ");
+}
+
 function visiblePlaces() {
   return allPlaces().filter((place) => {
     if (state.day != null) {
@@ -69,7 +79,7 @@ function visiblePlaces() {
       return day && day.placeIds.includes(place.id);
     }
     if (state.district !== "all" && place.district !== state.district) return false;
-    if (state.category !== "all" && place.category !== state.category) return false;
+    if (state.categories.size && !placeCategories(place).some((id) => state.categories.has(id))) return false;
     return true;
   });
 }
@@ -143,20 +153,45 @@ function renderExternalLink(href, label) {
   return anchor;
 }
 
-function renderPrepDetails(section) {
-  const details = document.createElement("details");
-  details.append(h("summary", null, section.title));
-  if (section.items) details.append(renderPrepList(section.items));
-  (section.blocks || []).forEach((block) => details.append(renderGuideBlock(block)));
-  if (section.links) {
-    const links = h("p", null, "");
-    section.links.forEach((link, linkIndex) => {
-      if (linkIndex > 0) links.append(document.createTextNode(" · "));
-      links.append(renderExternalLink(link.href, link.label));
+function fillPrepBody(body, section) {
+  if (section.items) body.append(renderPrepList(section.items));
+  (section.blocks || []).forEach((block) => body.append(renderGuideBlock(block)));
+  if (!section.links) return;
+  const links = h("p", null, "");
+  section.links.forEach((link, linkIndex) => {
+    if (linkIndex > 0) links.append(document.createTextNode(" · "));
+    links.append(renderExternalLink(link.href, link.label));
+  });
+  body.append(links);
+}
+
+function renderPrepFold(sections) {
+  const fold = h("div", "prep-fold");
+  const row = h("div", "prep-row");
+  const panel = h("div", "prep-panel");
+  panel.hidden = true;
+  sections.forEach((section, index) => {
+    const button = h("button", "prep-pill", section.title);
+    button.type = "button";
+    button.setAttribute("aria-expanded", "false");
+    button.addEventListener("click", () => {
+      const same = !panel.hidden && panel.dataset.open === String(index);
+      row.querySelectorAll(".prep-pill").forEach((node) => node.setAttribute("aria-expanded", "false"));
+      if (same) {
+        panel.hidden = true;
+        delete panel.dataset.open;
+        return;
+      }
+      clear(panel);
+      fillPrepBody(panel, section);
+      panel.hidden = false;
+      panel.dataset.open = String(index);
+      button.setAttribute("aria-expanded", "true");
     });
-    details.append(links);
-  }
-  return details;
+    row.append(button);
+  });
+  fold.append(row, panel);
+  return fold;
 }
 
 function renderGuideLine(line) {
@@ -208,20 +243,28 @@ function renderPrep() {
   clear(root);
   root.append(h("h2", "section-title", "Подготовка"));
   const grid = h("div", "prep-grid");
+  let pending = [];
+  const flush = () => {
+    if (!pending.length) return;
+    grid.append(renderPrepFold(pending));
+    pending = [];
+  };
   guide.prep.forEach((section) => {
-    grid.append(section.guides ? renderPrepCard(section) : renderPrepDetails(section));
+    if (section.guides) {
+      flush();
+      grid.append(renderPrepCard(section));
+    } else {
+      pending.push(section);
+    }
   });
+  flush();
   root.append(grid);
 }
 
 function renderMapHead() {
   const root = document.getElementById("karta-head");
   clear(root);
-  root.append(
-    h("p", "kicker", "Метки открываются в Google Maps"),
-    h("h2", "section-title", "Карта"),
-    h("p", "section-note", "Нажмите карточку — точка откроется на карте. День маршрута оставляет только места этого дня.")
-  );
+  root.append(h("h2", "section-title", "Карта"));
 }
 
 function renderFilters() {
@@ -244,17 +287,68 @@ function renderFilters() {
   label.append(select);
   root.append(label);
 
+  root.append(renderCategoryFilter());
+
   CATEGORIES.forEach(([value, name]) => {
     const button = h("button", "chip", name);
     button.type = "button";
-    button.setAttribute("aria-pressed", String(state.category === value));
-    button.addEventListener("click", () => {
-      state.category = value;
-      state.day = null;
-      sync();
-    });
+    button.setAttribute("aria-pressed", String(categoryChosen(value)));
+    button.addEventListener("click", () => toggleCategory(value));
     root.append(button);
   });
+}
+
+function categoryChosen(value) {
+  if (value === "all") return state.categories.size === 0;
+  return state.categories.has(value);
+}
+
+function categorySummary() {
+  if (!state.categories.size) return "Все";
+  return CATEGORIES.filter(([value]) => state.categories.has(value)).map(([, name]) => name).join(", ");
+}
+
+function toggleCategory(value) {
+  state.day = null;
+  if (value === "all") state.categories.clear();
+  else if (state.categories.has(value)) state.categories.delete(value);
+  else state.categories.add(value);
+  sync();
+}
+
+function renderCategoryFilter() {
+  const wrap = h("div", "field category-field");
+  wrap.append(h("span", null, "Категория"));
+  const multi = h("div", "multi");
+  const summary = categorySummary();
+  const button = h("button", "multi-button");
+  button.type = "button";
+  button.setAttribute("aria-expanded", String(categoryMenuOpen));
+  button.append(h("span", "multi-label", summary), h("span", "multi-caret", ""));
+  button.title = summary;
+  const menu = h("div", "multi-menu");
+  menu.hidden = !categoryMenuOpen;
+  CATEGORIES.forEach(([value, name]) => {
+    const row = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = categoryChosen(value);
+    box.addEventListener("change", () => {
+      categoryMenuOpen = true;
+      toggleCategory(value);
+    });
+    row.append(box, document.createTextNode(name));
+    menu.append(row);
+  });
+  button.addEventListener("click", () => {
+    categoryMenuOpen = menu.hidden;
+    menu.hidden = !categoryMenuOpen;
+    button.setAttribute("aria-expanded", String(categoryMenuOpen));
+  });
+  multi.addEventListener("click", (event) => event.stopPropagation());
+  multi.append(button, menu);
+  wrap.append(multi);
+  return wrap;
 }
 
 function renderDayBanner() {
@@ -280,7 +374,7 @@ function renderDayBanner() {
 function popupNode(place) {
   const wrap = h("div", null, "");
   wrap.append(
-    h("p", "popup-label", `${CATEGORY_LABEL[place.category]} · ${areaName(place.district)}`),
+    h("p", "popup-label", `${categoryLine(place)} · ${areaName(place.district)}`),
     h("p", "popup-title", place.name),
     h("p", "popup-note", place.note)
   );
@@ -318,7 +412,7 @@ function setupMap() {
 
 function addMarker(place) {
   const icon = L.divIcon({
-    className: `pin ${place.category}`,
+    className: `pin ${placeCategories(place)[0] || "see"}`,
     iconSize: [16, 16],
     iconAnchor: [8, 8],
     popupAnchor: [0, -10]
@@ -340,7 +434,7 @@ function rebuildMarkers() {
 }
 
 function placeMedia(place) {
-  const frame = h("div", `place-card-media ${place.category}`);
+  const frame = h("div", `place-card-media ${placeCategories(place)[0] || "see"}`);
   if (!place.image) return frame;
   const image = document.createElement("img");
   image.alt = "";
@@ -364,7 +458,7 @@ function paintCards() {
     card.dataset.place = place.id;
     const hit = h("button", "place-card-hit");
     hit.type = "button";
-    const where = `${areaName(place.district)} · ${CATEGORY_LABEL[place.category] || place.category}`;
+    const where = `${areaName(place.district)} · ${categoryLine(place)}`;
     const note = h("p", null, place.note);
     hit.append(placeMedia(place), h("strong", null, place.name), h("span", "place-card-where", where), note);
     hit.addEventListener("click", () => openPlace(place.id));
@@ -702,7 +796,7 @@ function openPlace(id) {
   if (!visiblePlaces().some((place) => place.id === id)) {
     state.day = null;
     state.district = "all";
-    state.category = "all";
+    state.categories.clear();
   }
   state.activeId = id;
   sync({ fit: false });
@@ -723,7 +817,7 @@ function openPlace(id) {
 function showDay(dayNumber) {
   state.day = dayNumber;
   state.district = "all";
-  state.category = "all";
+  state.categories.clear();
   state.activeId = null;
   sync();
   document.getElementById("karta").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -743,9 +837,12 @@ function renderDistricts() {
     aside.append(h("h3", null, district.name), h("p", "meta", district.nights));
     const body = h("div", null, "");
     body.append(h("p", null, district.summary));
-    const stay = document.createElement("ul");
-    district.stay.forEach((item) => stay.append(h("li", null, item)));
-    body.append(stay, h("p", "watchout", district.watchout));
+    if (district.stay && district.stay.length) {
+      const stay = document.createElement("ul");
+      district.stay.forEach((item) => stay.append(h("li", null, item)));
+      body.append(stay);
+    }
+    if (district.watchout) body.append(h("p", "watchout", district.watchout));
     const groups = h("div", "place-groups");
     allPlaces().filter((place) => place.district === district.id).forEach((place) => {
       const button = h("button", "chip", place.name);
@@ -951,9 +1048,17 @@ function setupConverter() {
     });
 }
 
+document.addEventListener("click", () => {
+  categoryMenuOpen = false;
+  const menu = document.querySelector(".multi-menu");
+  const button = document.querySelector(".multi-button");
+  if (menu) menu.hidden = true;
+  if (button) button.setAttribute("aria-expanded", "false");
+});
+
 setupConverter();
 
-fetch("data/guide.json?v=34")
+fetch("data/guide.json?v=40")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();
