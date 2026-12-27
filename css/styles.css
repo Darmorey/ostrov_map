@@ -393,6 +393,8 @@ h2 { line-height: 1.05; }
   padding: 8px 24px 16px;
 }
 
+#temy .prep-card { margin-top: 22px; }
+
 .prep-card-title {
   margin: 16px 0 8px;
   font-family: var(--text);
@@ -660,6 +662,7 @@ div.category-field {
 .place-card-media.beach { background: #e6dcc4; }
 .place-card-media.surf { background: #d5e3df; }
 .place-card-media.yoga { background: #e4ddd4; }
+.place-card-media.fun { background: #e4d7ee; }
 .place-card-media.practical { background: #ddd9cf; }
 
 .place-card-media img {
@@ -868,6 +871,7 @@ a.place-more { text-decoration: none; }
 .dot.beach { background: #c4a574; }
 .dot.surf { background: #6f9a90; }
 .dot.yoga { background: #a89480; }
+.dot.fun { background: #8d6aa8; }
 .dot.practical { background: var(--ink); }
 
 .pin {
@@ -885,6 +889,7 @@ a.place-more { text-decoration: none; }
 .pin.beach { background: #c4a574; }
 .pin.surf { background: #6f9a90; }
 .pin.yoga { background: #a89480; }
+.pin.fun { background: #8d6aa8; }
 .pin.practical { background: var(--ink); }
 
 .leaflet-control-layers,
@@ -947,6 +952,14 @@ a.place-more { text-decoration: none; }
 
 .map-link { display: inline-block; font-size: 0.92rem; font-weight: 700; }
 
+.district-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 22px 0 16px;
+  border-radius: 32px;
+}
+
 .district {
   display: grid;
   gap: 8px 28px;
@@ -954,7 +967,28 @@ a.place-more { text-decoration: none; }
   border-top: 1px solid var(--line);
 }
 
-.district h3 { margin: 0; font-size: 2rem; }
+.district-group { margin: 8px 0 4px; }
+
+.district + .district-group { margin-top: 28px; }
+
+.district-group h3 { margin: 0; font-size: 2rem; }
+
+.district h3 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+
+.district-link {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
 
 .meta { margin: 0; color: var(--ink); font-weight: 600; }
 

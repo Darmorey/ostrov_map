@@ -7,6 +7,7 @@ const CATEGORIES = [
   ["beach", "Пляжи"],
   ["surf", "Серфинг"],
   ["yoga", "Йога"],
+  ["fun", "Развлечения"],
   ["practical", "Другое"]
 ];
 
@@ -273,7 +274,7 @@ function renderFilters() {
   const label = h("label", "field", "Район");
   const select = document.createElement("select");
   select.id = "district-filter";
-  [["all", "Весь остров"], ...guide.districts.map((item) => [item.id, item.name]), ["dps", "Аэропорт"]].forEach(([value, name]) => {
+  [["all", "Весь остров"], ...guide.districts.map((item) => [item.id, item.name]).sort((a, b) => a[1].localeCompare(b[1], "ru")), ["dps", "Аэропорт"]].forEach(([value, name]) => {
     const option = h("option", null, name);
     option.value = value;
     select.append(option);
@@ -522,7 +523,12 @@ function renderPlaceMore(card, more) {
   body.hidden = true;
   (more.blocks || [more]).forEach((block) => appendMoreBlock(body, block));
   if (more.url) {
-    const link = h("a", null, "Статья на bali-gid");
+    const host = (() => {
+      try { return new URL(more.url).hostname.replace(/^www\./, ""); }
+      catch { return ""; }
+    })();
+    const label = host === "bali-gid.com" ? "Статья на bali-gid" : `Статья на ${host || "сайте"}`;
+    const link = h("a", null, label);
     link.href = more.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -814,6 +820,17 @@ function openPlace(id) {
   }
 }
 
+function showDistrict(id) {
+  state.district = id;
+  state.day = null;
+  state.categories.clear();
+  state.activeId = null;
+  sync();
+  const mapEl = document.getElementById("map");
+  mapEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (map) map.invalidateSize();
+}
+
 function showDay(dayNumber) {
   state.day = dayNumber;
   state.district = "all";
@@ -826,34 +843,65 @@ function showDay(dayNumber) {
 function renderDistricts() {
   const root = document.getElementById("rayony");
   clear(root);
+  const picture = document.createElement("img");
+  picture.className = "district-map";
+  picture.src = "images/rayony.jpg";
+  picture.alt = "Иллюстрированная карта Бали с районами";
   root.append(
     h("p", "kicker", "Где жить и зачем туда ехать"),
     h("h2", "section-title", "Районы"),
-    h("p", "section-note", "На первую поездку хватает двух или трёх баз. Километры на карте короткие, пробки на юге — нет: переезд легко занимает час и больше.")
+    picture
   );
-  guide.districts.forEach((district) => {
-    const article = h("article", "district");
-    const aside = h("div", null, "");
-    aside.append(h("h3", null, district.name), h("p", "meta", district.nights));
-    const body = h("div", null, "");
-    body.append(h("p", null, district.summary));
-    if (district.stay && district.stay.length) {
-      const stay = document.createElement("ul");
-      district.stay.forEach((item) => stay.append(h("li", null, item)));
-      body.append(stay);
-    }
-    if (district.watchout) body.append(h("p", "watchout", district.watchout));
-    const groups = h("div", "place-groups");
-    allPlaces().filter((place) => place.district === district.id).forEach((place) => {
-      const button = h("button", "chip", place.name);
-      button.type = "button";
-      button.addEventListener("click", () => openPlace(place.id));
-      groups.append(button);
+  [
+    ["south", "Юг острова", "(самые туристические районы)"],
+    ["east", "Восток острова", ""],
+    ["north", "Север острова", ""]
+  ].forEach(([id, title, note]) => {
+    const group = h("div", "district-group");
+    group.append(h("h3", null, title));
+    if (note) group.append(h("p", "meta", note));
+    root.append(group);
+    guide.districts.filter((district) => district.group === id).forEach((district) => {
+      root.append(districtArticle(district));
     });
-    body.append(groups);
-    article.append(aside, body);
-    root.append(article);
   });
+  guide.districts.filter((district) => !district.group).forEach((district) => {
+    root.append(districtArticle(district));
+  });
+  const islands = h("div", "district-group");
+  islands.append(h("h3", null, "Острова рядом"));
+  root.append(islands);
+  guide.districts.filter((district) => district.group === "islands").forEach((district) => {
+    root.append(districtArticle(district));
+  });
+}
+
+function districtArticle(district) {
+  const article = h("article", "district");
+  const aside = h("div", null, "");
+  const title = h("button", "district-link", district.name);
+  title.type = "button";
+  title.addEventListener("click", () => showDistrict(district.id));
+  aside.append(title);
+  if (district.nights) aside.append(h("p", "meta", district.nights));
+  const body = h("div", null, "");
+  body.append(h("p", null, district.summary));
+  if (district.stay && district.stay.length) {
+    const stay = document.createElement("ul");
+    district.stay.forEach((item) => stay.append(h("li", null, item)));
+    body.append(stay);
+  }
+  if (district.watchout) body.append(h("p", "watchout", district.watchout));
+  const groups = h("div", "place-groups");
+  allPlaces().filter((place) => place.district === district.id).forEach((place) => {
+    const button = h("button", "chip", place.name);
+    button.type = "button";
+    button.addEventListener("click", () => openPlace(place.id));
+    groups.append(button);
+  });
+  body.append(groups);
+  article.append(aside, body);
+  return article;
 }
 
 function renderRoute() {
@@ -879,55 +927,38 @@ function renderRoute() {
   });
 }
 
-function renderPractical() {
-  const root = document.getElementById("na-meste");
+const TOPIC_TITLES = ["Такси", "Транспорт", "Храмы и улица", "Еда и вода", "Связь и тишина"];
+
+function renderTopics() {
+  const root = document.getElementById("temy");
   clear(root);
-  root.append(
-    h("p", "kicker", "Такси, байк, храмы"),
-    h("h2", "section-title", "На месте"),
-    h("p", "section-note", "Это правила, которые повторяются в каждом районе. В карточках районов они второй раз не расписаны.")
-  );
-  const grid = h("div", "notes");
-  guide.practical.forEach((note) => {
-    const card = h("article", "note");
-    card.append(h("h3", null, note.title));
-    note.paragraphs.forEach((paragraph) => card.append(h("p", null, paragraph)));
-    grid.append(card);
+  root.append(h("h2", "section-title", "Темы"));
+  const card = h("article", "prep-card");
+  guide.practical.forEach((note, index) => {
+    const details = document.createElement("details");
+    details.className = "prep-guide";
+    details.append(h("summary", null, TOPIC_TITLES[index] || note.title));
+    note.paragraphs.forEach((paragraph) => details.append(h("p", "guide-line", paragraph)));
+    card.append(details);
   });
-  root.append(grid);
+  root.append(card);
 }
 
 function renderFooter() {
   const root = document.getElementById("footer");
   clear(root);
-  const wrap = h("div", "wrap");
-  wrap.append(
-    h("p", null, "Готовые места лежат в data/guide.json. Свои места хранятся в этом браузере: их можно сохранить файлом и загрузить на другом устройстве."),
-    h("p", null, "Сверено в ноябре 2026. Перед оплатой визы и сбора откройте официальную страницу ещё раз: суммы иногда меняют.")
-  );
-  const list = h("ul", "source-list");
-  guide.sources.forEach((source) => {
-    const item = document.createElement("li");
-    const link = h("a", null, source.name);
-    link.href = source.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    item.append(link);
-    list.append(item);
-  });
-  wrap.append(list);
-  root.append(wrap);
+  root.hidden = true;
 }
 
 function render() {
   loadCustom();
   renderHero();
   renderPrep();
+  renderTopics();
   renderMapHead();
   renderPlaceTools();
   renderDistricts();
   renderRoute();
-  renderPractical();
   renderFooter();
   setupMap();
   sync();
@@ -1058,7 +1089,7 @@ document.addEventListener("click", () => {
 
 setupConverter();
 
-fetch("data/guide.json?v=40")
+fetch("data/guide.json?v=59")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();

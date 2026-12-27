@@ -6,12 +6,15 @@
   <title>Бали — путеводитель</title>
   <meta name="description" content="Первая поездка на Бали: документы, деньги, аэропорт, районы, маршрут и карта с метками.">
   <meta name="theme-color" content="#fffcf5">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23fffcf5' width='32' height='32'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%233c3b36'/%3E%3C/svg%3E">
+  <link rel="icon" href="images/icon-32.png" type="image/png">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Бали">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/styles.css?v=55">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/styles.css?v=63">
 </head>
 <body>
   <header class="top">
@@ -24,9 +27,9 @@
       <a class="pill" href="#karta">Карта</a>
       <nav class="nav" aria-label="Разделы">
         <a href="#podgotovka">Подготовка</a>
+        <a href="#temy">Темы</a>
         <a href="#rayony">Районы</a>
         <a href="#marshrut">Маршрут</a>
-        <a href="#na-meste">На месте</a>
       </nav>
       <div class="fx-block">
         <p class="fx-note" id="fx-note">Курс ЦБ…</p>
@@ -67,6 +70,7 @@
   <main id="start">
     <section class="hero wrap" id="hero" aria-live="polite"></section>
     <section class="wrap block" id="podgotovka"></section>
+    <section class="wrap block" id="temy"></section>
     <section class="wrap block" id="karta">
       <div id="karta-head"></div>
       <div class="filters" id="filters"></div>
@@ -82,14 +86,13 @@
     </section>
     <section class="wrap block" id="rayony"></section>
     <section class="wrap block" id="marshrut"></section>
-    <section class="wrap block" id="na-meste"></section>
   </main>
   <footer class="footer" id="footer"></footer>
 
   <noscript>
     <p class="wrap">Для карты и текстов нужен JavaScript.</p>
   </noscript>
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="js/app.js?v=61"></script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/app.js?v=87"></script>
 </body>
 </html>
