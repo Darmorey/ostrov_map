@@ -64,9 +64,19 @@ function allPlaces() {
   return guide.places.concat(customPlaces);
 }
 
+function categoryId(value) {
+  const text = String(value || "").trim();
+  if (!text || text === "all" || text === "Все") return "";
+  if (knownCategory(text)) return text;
+  const lower = text.toLowerCase();
+  if (lower === "достопремечательности") return "sight";
+  const found = CATEGORIES.find(([, label]) => label.toLowerCase() === lower);
+  return found ? found[0] : "";
+}
+
 function placeCategories(place) {
   const source = Array.isArray(place.categories) && place.categories.length ? place.categories : [place.category];
-  return source.filter((id) => id && id !== "all");
+  return source.map(categoryId).filter(Boolean);
 }
 
 function categoryLine(place) {
@@ -384,7 +394,9 @@ function popupNode(place) {
   link.href = googleUrl(place);
   link.target = "_blank";
   link.rel = "noopener noreferrer";
+  link.addEventListener("click", (event) => event.stopPropagation());
   wrap.append(link);
+  wrap.addEventListener("click", () => revealCard(place.id));
   return wrap;
 }
 
@@ -448,6 +460,7 @@ function placeMedia(place) {
 
 function paintCards() {
   const strip = document.getElementById("place-strip");
+  const left = strip.scrollLeft;
   clear(strip);
   const places = visiblePlaces();
   if (!places.length) {
@@ -482,6 +495,17 @@ function paintCards() {
     const detail = detailModel(place, clipped);
     if (detail) card.insertBefore(renderPlaceMore(card, detail), links);
   });
+  strip.style.scrollBehavior = "auto";
+  strip.scrollLeft = left;
+  strip.style.scrollBehavior = "";
+}
+
+function centerCard(card) {
+  const strip = document.getElementById("place-strip");
+  const stripRect = strip.getBoundingClientRect();
+  const cardRect = card.getBoundingClientRect();
+  const delta = (cardRect.left + cardRect.width / 2) - (stripRect.left + strip.clientWidth / 2);
+  strip.scrollBy({ left: delta, behavior: "smooth" });
 }
 
 function placeFacts(place) {
@@ -581,7 +605,7 @@ function normalizePlace(raw, fallbackId) {
     id,
     name,
     district: knownDistrict(raw.district) ? raw.district : "ubud",
-    category: knownCategory(raw.category) ? raw.category : "see",
+    category: categoryId(raw.category) || "see",
     lat: point.lat,
     lng: point.lng,
     note: String(raw.note || "").trim(),
@@ -798,7 +822,7 @@ function sync(options) {
   });
 }
 
-function openPlace(id) {
+function revealCard(id) {
   if (!visiblePlaces().some((place) => place.id === id)) {
     state.day = null;
     state.district = "all";
@@ -806,13 +830,22 @@ function openPlace(id) {
   }
   state.activeId = id;
   sync({ fit: false });
+  const card = document.querySelector(`.place-card[data-place="${CSS.escape(id)}"]`);
+  if (card) centerCard(card);
+  const strip = document.getElementById("place-strip");
+  const rect = strip.getBoundingClientRect();
+  if (rect.bottom < 80 || rect.top > window.innerHeight - 80) {
+    strip.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+}
+
+function openPlace(id) {
+  revealCard(id);
   const marker = markers.get(id);
   if (!marker) return;
   if (!map.hasLayer(marker)) marker.addTo(map);
   map.setView(marker.getLatLng(), Math.max(map.getZoom(), 14));
   marker.openPopup();
-  const card = document.querySelector(`.place-card[data-place="${CSS.escape(id)}"]`);
-  if (card) card.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   const mapEl = document.getElementById("map");
   const rect = mapEl.getBoundingClientRect();
   if (rect.bottom < 80 || rect.top > window.innerHeight - 80) {
@@ -927,7 +960,7 @@ function renderRoute() {
   });
 }
 
-const TOPIC_TITLES = ["Такси", "Транспорт", "Храмы и улица", "Еда и вода", "Связь и тишина"];
+const TOPIC_TITLES = ["Такси", "Транспорт", "Храмы и улица", "Еда и вода", "Связь и тишина", "Серфинг"];
 
 function renderTopics() {
   const root = document.getElementById("temy");
@@ -938,7 +971,13 @@ function renderTopics() {
     const details = document.createElement("details");
     details.className = "prep-guide";
     details.append(h("summary", null, TOPIC_TITLES[index] || note.title));
-    note.paragraphs.forEach((paragraph) => details.append(h("p", "guide-line", paragraph)));
+    if (note.lead) details.append(h("p", "guide-lead", note.lead));
+    (note.paragraphs || []).forEach((paragraph) => details.append(h("p", "guide-line", paragraph)));
+    if (note.items && note.items.length) {
+      const list = document.createElement("ul");
+      note.items.forEach((item) => list.append(h("li", null, item)));
+      details.append(list);
+    }
     card.append(details);
   });
   root.append(card);
@@ -1089,7 +1128,7 @@ document.addEventListener("click", () => {
 
 setupConverter();
 
-fetch("data/guide.json?v=59")
+fetch("data/guide.json?v=82")
   .then((response) => {
     if (!response.ok) throw new Error("guide.json");
     return response.json();

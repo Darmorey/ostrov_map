@@ -73,9 +73,11 @@ def find_district(guide: dict, value: str) -> str:
 
 def find_category(value: str) -> str:
     needle = value.strip().lower()
+    if needle == "достопремечательности":
+        return "Достопримечательности"
     for key, label in CATEGORIES.items():
         if needle in {key, label.lower()}:
-            return key
+            return label
     labels = ", ".join(CATEGORIES.values())
     fail(f"Категория не найдена: {value}. Есть: {labels}")
     return ""
@@ -180,7 +182,7 @@ def main() -> None:
             print(f"  {district['name']}  ({district['id']})")
         print("Категории:")
         for key, label in CATEGORIES.items():
-            print(f"  {label}  ({key})")
+            print(f"  {label}")
         return
 
     missing = [name for name in ("name", "district", "category", "note", "maps") if not getattr(args, name)]

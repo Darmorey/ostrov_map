@@ -425,6 +425,18 @@ h2 { line-height: 1.05; }
   margin: 0 0 8px;
 }
 
+.guide-lead {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.prep-guide ul {
+  margin: 0 0 10px;
+  padding-left: 1.2em;
+}
+
+.prep-guide li + li { margin-top: 6px; }
+
 .guide-line b { font-weight: 600; }
 
 .guide-steps {
@@ -619,7 +631,7 @@ div.category-field {
 .place-card {
   position: relative;
   flex: 0 0 min(280px, 78vw);
-  scroll-snap-align: start;
+  scroll-snap-align: center;
   display: flex;
   flex-direction: column;
   height: 372px;
@@ -933,6 +945,8 @@ a.place-more { text-decoration: none; }
 .leaflet-popup-content-wrapper { border-radius: 14px; }
 
 .leaflet-popup-content { margin: 12px 14px; }
+
+.leaflet-popup-content > div { cursor: pointer; }
 
 .popup-label {
   margin: 0;
